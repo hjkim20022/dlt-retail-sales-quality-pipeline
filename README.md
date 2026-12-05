@@ -1,53 +1,37 @@
-# Retail Sales Data Quality Pipeline using Lakeflow / Delta Live Tables
+# Retail sales data quality with Lakeflow
 
-## Project Overview
+**HeeJung Kim** · Databricks Lakeflow Declarative Pipelines (Delta Live Tables) · PySpark · SQL
 
-This project builds a Databricks Lakeflow Declarative Pipelines / Delta Live Tables pipeline to process retail sales data using Medallion Architecture.
+An invalid transaction needs an explanation before anyone can correct it. This project keeps the raw CSV records, excludes invalid orders from sales reporting, and gives the sample exceptions a reason in a separate quarantine table.
 
-The pipeline ingests raw CSV files, validates data quality, separates invalid records into a quarantine table, and creates Gold-level business summary tables for reporting.
+## Following one order
 
-## Business Problem
+Order **1012** in the [sample exceptions file](data/sales_bad_records.csv) contains a sofa with a quantity of **−1** and a unit price of **900.00**. The project treats a negative quantity as an exception requiring review. Including this row as a sale would reduce furniture revenue by 900.00.
 
-Retail sales data can contain data quality issues such as missing order IDs, negative quantities, missing categories, zero prices, and invalid dates.
+| Stage | What happens to order 1012 |
+|---|---|
+| Bronze | Keeps the source record and adds an ingestion timestamp. |
+| Silver | The positive-quantity rule excludes the row from clean sales. |
+| Quarantine | A separate read of Bronze retains the record with the reason `Invalid quantity`. |
+| Gold | Daily and category totals use Silver records. The rejected order contributes no sales. |
 
-This project solves the problem by building an automated data pipeline that:
+![Quarantine table with the reasons recorded for invalid sample rows](images/quarantine_bad_records.png)
 
-- Ingests raw sales files
-- Cleans and validates records
-- Captures bad records with failure reasons
-- Produces business-ready revenue summary tables
+[Pipeline code](notebooks/dlt_retail_sales_pipleline.py) · [SQL to trace the order and check the totals](sql/validation_queries.sql)
 
-  
-## Architecture
+## Reconcile the sample
 
-```text
-CSV Files in Unity Catalog Volume
-        ↓
-Bronze Table: bronze_sales_raw
-        ↓
-Silver Table: silver_sales_clean
-        ↓
-Quarantine Table: quarantine_sales_bad_records
-        ↓
-Gold Tables:
-- gold_revenue_by_category
-- gold_daily_sales_summary
-```
+The two ordinary sales files contain ten orders. The third file adds five test exceptions covering a missing order ID, a negative quantity, a missing category, a zero price and an invalid date. Loading each file once yields the following expected Gold totals.
 
-## Screenshots
+| Category | Sales |
+|---|---:|
+| Electronics | 2,015.00 |
+| Furniture | 970.00 |
+| Stationery | 32.50 |
+| **Total** | **3,017.50** |
 
-### Pipeline Success
+The expected daily totals are 2,267.50 for 1 June 2026 and 750.00 for 2 June 2026. Compare the daily and category totals to check that every accepted sale is represented.
 
-![Pipeline Success](images/pipeline_success.png)
+## Pipeline evidence
 
-### Quarantine Bad Records
-
-![Quarantine Bad Records](images/quarantine_bad_records.png)
-
-### Gold Revenue by Category
-
-![Gold Revenue by Category](images/gold_revenue_by_category.png)
-
-### Gold Daily Sales Summary
-
-![Gold Daily Sales Summary](images/gold_daily_sales_summary.png)
+[Successful pipeline run](images/pipeline_success.png) · [Category totals](images/gold_revenue_by_category.png) · [Daily totals](images/gold_daily_sales_summary.png) · [Source CSV files](data)
